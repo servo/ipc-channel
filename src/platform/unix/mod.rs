@@ -529,12 +529,13 @@ impl OsIpcReceiverSet {
 
     pub fn add(&mut self, receiver: OsIpcReceiver) -> Result<u64, UnixError> {
         let last_index = self.incrementor.next().unwrap();
-        let fd = receiver.consume_fd();
+        let fd = receiver.fd.get();
         let fd_token = Token(fd as usize);
         let poll_entry = PollEntry { id: last_index, fd };
         self.poll
             .registry()
             .register(&mut SourceFd(&fd), fd_token, Interest::READABLE)?;
+        receiver.consume_fd();
         self.pollfds.insert(fd_token, poll_entry);
         Ok(last_index)
     }
@@ -748,9 +749,9 @@ impl OsIpcOneShotServer {
             if client_fd < 0 {
                 return Err(UnixError::last());
             }
+            let receiver = OsIpcReceiver::from_fd(client_fd);
             make_socket_lingering(client_fd)?;
 
-            let receiver = OsIpcReceiver::from_fd(client_fd);
             let ipc_message = receiver.recv()?;
             Ok((receiver, ipc_message))
         }
