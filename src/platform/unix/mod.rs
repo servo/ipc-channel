@@ -29,7 +29,7 @@ use std::hash::BuildHasherDefault;
 use std::io;
 use std::mem;
 use std::ops::{Deref, RangeFrom};
-use std::os::fd::RawFd;
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::ptr;
 use std::slice;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -466,9 +466,13 @@ impl OsIpcSender {
         let name = CString::new(name).unwrap();
         unsafe {
             let fd = libc::socket(libc::AF_UNIX, SOCK_SEQPACKET | SOCK_FLAGS, 0);
+            if fd < 0 {
+                return Err(UnixError::last());
+            }
+            let fd = OwnedFd::from_raw_fd(fd);
             let (sockaddr, len) = new_sockaddr_un(name.as_ptr());
             if libc::connect(
-                fd,
+                fd.as_raw_fd(),
                 &sockaddr as *const _ as *const sockaddr,
                 len as socklen_t,
             ) < 0
@@ -476,7 +480,7 @@ impl OsIpcSender {
                 return Err(UnixError::last());
             }
 
-            Ok(OsIpcSender::from_fd(fd))
+            Ok(OsIpcSender::from_fd(fd.into_raw_fd()))
         }
     }
 }
@@ -702,6 +706,10 @@ impl OsIpcOneShotServer {
     pub fn new() -> Result<(OsIpcOneShotServer, String), UnixError> {
         unsafe {
             let fd = libc::socket(libc::AF_UNIX, SOCK_SEQPACKET | SOCK_FLAGS, 0);
+            if fd < 0 {
+                return Err(UnixError::last());
+            }
+            let fd = OwnedFd::from_raw_fd(fd);
             let temp_dir = Builder::new().tempdir()?;
             let socket_path = temp_dir.path().join("socket");
             let path_string = socket_path.to_str().unwrap();
@@ -709,7 +717,7 @@ impl OsIpcOneShotServer {
             let path_c_string = CString::new(path_string).unwrap();
             let (sockaddr, len) = new_sockaddr_un(path_c_string.as_ptr());
             if libc::bind(
-                fd,
+                fd.as_raw_fd(),
                 &sockaddr as *const _ as *const sockaddr,
                 len as socklen_t,
             ) != 0
@@ -717,13 +725,13 @@ impl OsIpcOneShotServer {
                 return Err(UnixError::last());
             }
 
-            if libc::listen(fd, 10) != 0 {
+            if libc::listen(fd.as_raw_fd(), 10) != 0 {
                 return Err(UnixError::last());
             }
 
             Ok((
                 OsIpcOneShotServer {
-                    fd,
+                    fd: fd.into_raw_fd(),
                     _temp_dir: temp_dir,
                 },
                 path_string.to_string(),
