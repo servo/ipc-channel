@@ -30,6 +30,12 @@ jobs:
           components: rustfmt, clippy
           targets: ${{ matrix.platform.target }}
 
+      - name: Downgrade crates that have newer MSRV
+        # postcard 1.2.0 requires Rust 1.88 and uuid 1.27.0 requires Rust 1.89
+        run: |
+          cargo update postcard --precise 1.1.3
+          cargo update uuid --precise 1.26.1
+
       - name: clippy
         uses: servo/actions/cargo-annotation@main
         with:
