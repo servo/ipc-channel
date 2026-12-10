@@ -414,26 +414,35 @@ fn test_recover_handles_mixed_shmem_handles() {
     }
     .expect("Failed to create file mapping");
 
+    // Use a null handle as an invalid handle (INVALID_HANDLE_VALUE is -1, which
+    // DuplicateHandle interprets as the GetCurrentProcess() pseudo-handle).
+    let invalid_handle = HANDLE::default();
+
     // Add a mix of valid and invalid handles to shmem_handles
     oob.shmem_handles.push((valid_handle.0 as isize, 1024));
-    oob.shmem_handles
-        .push((INVALID_HANDLE_VALUE.0 as isize, 512));
+    oob.shmem_handles.push((invalid_handle.0 as isize, 512));
 
-    // Recover handles
-    assert!(oob.recover_handles().is_ok());
+    // Recovering handles should fail when encountering the invalid handle
+    let result = oob.recover_handles();
+    assert!(result.is_err());
+    assert_eq!(
+        result.unwrap_err().code(),
+        ERROR_INVALID_HANDLE.to_hresult()
+    );
 
-    // Verify that the valid handle was duplicated and the invalid handle remains unchanged
+    // Verify that the valid handle before the invalid one was duplicated,
+    // and the invalid handle remains unchanged
     assert_ne!(oob.shmem_handles[0].0, valid_handle.0 as isize);
-    assert_ne!(oob.shmem_handles[0].0, INVALID_HANDLE_VALUE.0 as isize);
-    assert_ne!(oob.shmem_handles[1].0, INVALID_HANDLE_VALUE.0 as isize);
-    assert_ne!(oob.shmem_handles[1].0, target_process_id as isize);
+    assert!(unsafe {
+        CompareObjectHandles(HANDLE(oob.shmem_handles[0].0 as _), valid_handle).as_bool()
+    });
+    assert_eq!(oob.shmem_handles[1].0, invalid_handle.0 as isize);
 
     // Clean up
     unsafe {
         CloseHandle(valid_handle).expect("Failed to close valid handle");
         CloseHandle(HANDLE(oob.shmem_handles[0].0 as _))
             .expect("Failed to close duplicated handle");
-        CloseHandle(HANDLE(oob.shmem_handles[1].0 as _)).expect("Failed to close invalid handle");
     }
 }
 
@@ -447,26 +456,42 @@ fn test_recover_handles_mixed_validity() {
         .map(|_| unsafe { CreateEventA(None, false, false, None).unwrap() })
         .collect();
 
+    // Use a null handle as an invalid handle (INVALID_HANDLE_VALUE is -1, which
+    // DuplicateHandle interprets as the GetCurrentProcess() pseudo-handle).
+    let invalid_handle = HANDLE::default();
+
     // Mix valid and invalid handles
     oob.channel_handles = vec![
         valid_handles[0].0 as isize,
-        INVALID_HANDLE_VALUE.0 as isize,
+        invalid_handle.0 as isize,
         valid_handles[1].0 as isize,
-        INVALID_HANDLE_VALUE.0 as isize,
+        invalid_handle.0 as isize,
         valid_handles[2].0 as isize,
     ];
 
-    assert!(oob.recover_handles().is_ok());
+    let result = oob.recover_handles();
+    assert!(result.is_err());
+    assert_eq!(
+        result.unwrap_err().code(),
+        ERROR_INVALID_HANDLE.to_hresult()
+    );
 
-    // Check that valid handles were duplicated and invalid ones were ignored
-    assert!(oob.channel_handles.len() == 5);
-    assert!(oob.channel_handles[0] != valid_handles[0].0 as isize);
-    assert!(oob.channel_handles[1] != INVALID_HANDLE_VALUE.0 as isize);
-    assert!(oob.channel_handles[2] != valid_handles[1].0 as isize);
-    assert!(oob.channel_handles[3] != INVALID_HANDLE_VALUE.0 as isize);
-    assert!(oob.channel_handles[4] != valid_handles[2].0 as isize);
+    // The first valid handle was duplicated before failing on the first invalid handle;
+    // the invalid handle and subsequent handles remain unchanged.
+    assert_eq!(oob.channel_handles.len(), 5);
+    assert_ne!(oob.channel_handles[0], valid_handles[0].0 as isize);
+    assert!(unsafe {
+        CompareObjectHandles(HANDLE(oob.channel_handles[0] as _), valid_handles[0]).as_bool()
+    });
+    assert_eq!(oob.channel_handles[1], invalid_handle.0 as isize);
+    assert_eq!(oob.channel_handles[2], valid_handles[1].0 as isize);
+    assert_eq!(oob.channel_handles[3], invalid_handle.0 as isize);
+    assert_eq!(oob.channel_handles[4], valid_handles[2].0 as isize);
 
     // Clean up
+    unsafe {
+        CloseHandle(HANDLE(oob.channel_handles[0] as _)).unwrap();
+    }
     for handle in valid_handles {
         unsafe { CloseHandle(handle).unwrap() };
     }
