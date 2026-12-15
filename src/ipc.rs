@@ -320,7 +320,7 @@ where
         OS_IPC_CHANNELS_FOR_SERIALIZATION.with(|os_ipc_channels_for_serialization| {
             OS_IPC_SHARED_MEMORY_REGIONS_FOR_SERIALIZATION.with(
                 |os_ipc_shared_memory_regions_for_serialization| {
-                    let bytes = postcard::to_stdvec(&data).map_err(SerDeError)?;
+                    let bytes = postcard::to_vec(&data).map_err(SerDeError::from)?;
                     let os_ipc_channels = os_ipc_channels_for_serialization.take();
                     let os_ipc_shared_memory_regions =
                         os_ipc_shared_memory_regions_for_serialization.take();

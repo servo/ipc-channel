@@ -1,11 +1,34 @@
 use std::fmt::Display;
 use std::io;
 
+use postcard::UnexpectedEnd;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 /// An error that occurs for serialization or deserialization
-pub struct SerDeError(#[from] pub(crate) postcard::Error);
+pub enum SerDeError {
+    DecodeError(postcard::DecodeError<()>),
+    DeserializerError(postcard::DeserializerError<UnexpectedEnd, !>),
+    SerializerError(postcard::SerializerError<!, !>),
+}
+
+impl From<postcard::DecodeError<()>> for SerDeError {
+    fn from(value: postcard::DecodeError<()>) -> Self {
+        SerDeError::DecodeError(value)
+    }
+}
+
+impl From<postcard::DeserializerError<UnexpectedEnd, !>> for SerDeError {
+    fn from(value: postcard::DeserializerError<UnexpectedEnd, !>) -> Self {
+        SerDeError::DeserializerError(value)
+    }
+}
+
+impl From<postcard::SerializerError<!, !>> for SerDeError {
+    fn from(value: postcard::SerializerError<!, !>) -> Self {
+        SerDeError::SerializerError(value)
+    }
+}
 
 impl Display for SerDeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
