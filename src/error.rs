@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::fmt::Display;
 use std::io;
 
@@ -8,8 +9,8 @@ use thiserror::Error;
 /// An error that occurs for serialization or deserialization
 pub enum SerDeError {
     DecodeError(postcard::DecodeError<()>),
-    DeserializerError(postcard::DeserializerError<UnexpectedEnd, !>),
-    SerializerError(postcard::SerializerError<!, !>),
+    DeserializerError(postcard::DeserializerError<UnexpectedEnd, Infallible>),
+    SerializerError(postcard::SerializerError<Infallible, Infallible>),
 }
 
 impl From<postcard::DecodeError<()>> for SerDeError {
@@ -18,14 +19,14 @@ impl From<postcard::DecodeError<()>> for SerDeError {
     }
 }
 
-impl From<postcard::DeserializerError<UnexpectedEnd, !>> for SerDeError {
-    fn from(value: postcard::DeserializerError<UnexpectedEnd, !>) -> Self {
+impl From<postcard::DeserializerError<UnexpectedEnd, Infallible>> for SerDeError {
+    fn from(value: postcard::DeserializerError<UnexpectedEnd, Infallible>) -> Self {
         SerDeError::DeserializerError(value)
     }
 }
 
-impl From<postcard::SerializerError<!, !>> for SerDeError {
-    fn from(value: postcard::SerializerError<!, !>) -> Self {
+impl From<postcard::SerializerError<Infallible, Infallible>> for SerDeError {
+    fn from(value: postcard::SerializerError<Infallible, Infallible>) -> Self {
         SerDeError::SerializerError(value)
     }
 }
